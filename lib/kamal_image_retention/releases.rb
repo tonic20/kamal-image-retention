@@ -19,13 +19,14 @@ module KamalImageRetention
       keep
     end
 
-    def self.clean_build(host, repository, count, used, apply, remote: Set.new, copies: {}, include_uncommitted: false)
+    def self.clean_build(host, repository, count, used, apply, remote: Set.new, copies: {}, include_uncommitted: false, release_alias: nil)
       ids = host.docker("image", "ls", "-aq", "--no-trunc", "--filter", "reference=#{repository}:*").split
-      tags, dates = {}, {}
+      tags, dates, aliases_by_id = {}, {}, {}
       host.inspect_rows("image", ids, "{{.Id}} {{.Created}} {{json .RepoTags}}").each do |row|
         id, date, aliases = row.split(" ", 3)
         dates[id] = Time.iso8601(date)
-        Array(JSON.parse(aliases)).each do |ref|
+        aliases_by_id[id] = Array(JSON.parse(aliases))
+        aliases_by_id[id].each do |ref|
           repo, _, tag = ref.rpartition(":")
           tags[tag] = id if repo == repository
         end
@@ -37,13 +38,20 @@ module KamalImageRetention
       end
       keep = protected_tags(tags, count, pins, repository, include_uncommitted: include_uncommitted) { |id| dates.fetch(id) }
       old = tags.reject { |_, id| keep.include?(id) }
+      removals = {}
+      old.each do |tag, id|
+        removals["#{repository}:#{tag}"] = id
+        next unless release_alias && tag.match?(COMMIT)
+        ref = "#{release_alias}:release-#{tag[0, 7]}"
+        next if used.include?(ref) || remote.include?(ref)
+        removals[ref] = id if aliases_by_id.fetch(id).include?(ref)
+      end
       if apply
-        old.each do |tag, id|
-          ref = "#{repository}:#{tag}"
+        removals.each do |ref, id|
           host.docker("image", "rm", ref) if host.docker("image", "inspect", "-f", "{{.Id}}", ref) == id
         end
       end
-      old.size
+      removals.size
     end
   end
 end

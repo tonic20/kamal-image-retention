@@ -5,6 +5,22 @@ require "tmpdir"
 require "kamal_image_retention"
 
 class ImageRetentionTest < Minitest::Test
+  def test_release_alias_must_match_the_obsolete_build
+    host = Object.new
+    calls = []
+    host.define_singleton_method(:docker) do |*args|
+      calls << args
+      args[1] == "inspect" ? "old" : "old new"
+    end
+    host.define_singleton_method(:inspect_rows) do |*|
+      [ %Q(old 2026-01-01T00:00:00Z ["reg/app:#{"a" * 40}","app:release-aaaaaaa","app:release-ccccccc","other:release-aaaaaaa"]),
+        %Q(new 2026-02-01T00:00:00Z ["reg/app:#{"b" * 40}","app:release-bbbbbbb"]) ]
+    end
+    assert_equal 1, KamalImageRetention::Releases.clean_build(host, "reg/app", 1, Set["app:release-aaaaaaa"], false, release_alias: "app")
+    assert_equal 2, KamalImageRetention::Releases.clean_build(host, "reg/app", 1, Set.new, true, release_alias: "app")
+    assert_equal ["reg/app:#{"a" * 40}", "app:release-aaaaaaa"], calls.select { |args| args[1] == "rm" }.map(&:last)
+  end
+
   def test_build_only_applies_local_policy_and_never_mutates_registry
     registry = Struct.new(:server, :local?).new("localhost:5555", true)
     config = Struct.new(:registry, :app_hosts, :all_hosts, :ssh, :run_directory, :repository, :image,

@@ -55,8 +55,13 @@ module KamalImageRetention
         end
         count = local_count ? local_count.to_i : config.retain_containers
         old = Releases.clean_build(local, config.repository, count, local_used, apply,
-          remote: remote, copies: copies, include_uncommitted: include_uncommitted)
+          remote: remote, copies: copies, include_uncommitted: include_uncommitted,
+          release_alias: ENV["KAMAL_RETAIN_RELEASE_ALIAS"].presence)
         puts "#{config.repository} build machine #{ { obsolete_tags: old }.to_json}"
+        if ENV["KAMAL_RETAIN_UNPREFIXED"] == "1" && config.image != config.repository
+          old = Releases.clean_build(local, config.image, count, used, apply, include_uncommitted: include_uncommitted)
+          puts "#{config.image} build machine #{ { obsolete_tags: old }.to_json}"
+        end
       end
     end
   end

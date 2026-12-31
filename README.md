@@ -88,7 +88,16 @@ remote pin. Local containers, including stopped containers, always pin images.
 Kamal's full SHA followed by `_uncommitted_` and 16 lowercase hex digits.
 Each store keeps its newest N builds and its newest N committed builds.
 Other named tags stay protected. Both options are opt-in. BuildKit cache
-and tags in other repositories are outside the scope of this command.
+is outside the scope of this command.
+
+Two optional local settings cover builds created outside Kamal.
+
+- `KAMAL_RETAIN_UNPREFIXED=1` also handles the exact image name without the
+  registry prefix. It keeps a separate history and all remote container pins.
+- `KAMAL_RETAIN_RELEASE_ALIAS=team/app` removes a local `team/app:release-abcdef0`
+  alias only alongside an obsolete full SHA with the same seven-character
+  prefix and image ID. An alias in use by a container stays protected.
+  Neither setting changes the registry scope.
 
 ## Run after each deployment
 

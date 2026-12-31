@@ -1,10 +1,11 @@
 # Changelog
 
-## 0.2.0
+## 0.2.0 — 2026-12-31
 
 - Add an independent build machine limit with registry checks for remote container references.
 - Optionally include temporary Kamal builds in retention.
 - Support read-only registry access during local cleanup with `--build-only`.
+- Add opt-in cleanup of unprefixed local builds and matching short release aliases.
 
 ## 0.1.2 — 2026-11-10
 

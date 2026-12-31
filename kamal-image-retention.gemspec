@@ -1,6 +1,6 @@
 Gem::Specification.new do |spec|
   spec.name = "kamal-image-retention"
-  spec.version = "0.1.2"
+  spec.version = "0.2.0"
   spec.summary = "Retain recent Kamal builds on the build machine and in a private Distribution registry"
   spec.authors = ["Anton Kopylov"]
   spec.homepage = "https://www.kopylov.net/blog/kamal-image-retention-cleaning-up-after-deploys.html"

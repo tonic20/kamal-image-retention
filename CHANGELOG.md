@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Add an independent build machine limit with registry checks for remote container references.
+- Optionally include temporary Kamal builds in retention.
+- Support read-only registry access during local cleanup with `--build-only`.
+
 ## 0.1.2 — 2026-11-10
 
 - Point the gem homepage to the introductory blog post, keeping source code and changelog links on GitHub.

@@ -12,7 +12,7 @@ and declares a dependency on Kamal `~> 2.12`.
 
 ```ruby
 group :deploy, optional: true do
-  gem "kamal-image-retention", "~> 0.1.1", require: false
+  gem "kamal-image-retention", "~> 0.2.0", require: false
 end
 ```
 
@@ -68,6 +68,28 @@ kept. For example, if `stable` points to the eighth-newest build and your limit
 is five, that build survives alongside the newest five. Shared registry layers
 stay available to the other repositories that use them.
 
+## Separate local retention
+
+Preview a two-build local policy without changing the server or registry limit.
+
+```sh
+bundle exec kamal-retain-images --keep-local 2 --include-uncommitted
+```
+
+Add `--apply --build-only` to remove local tags while leaving the registry
+read-only. Use `--apply` alone to clean both. The command still needs SSH access.
+
+With `--keep-local N` (or `KAMAL_RETAIN_LOCAL=N`, minimum 1), a remote
+container does not pin the local copy if the managed registry retains the
+same tag and image ID. A missing, different or unverified copy keeps the
+remote pin. Local containers, including stopped containers, always pin images.
+
+`--include-uncommitted` (or `KAMAL_RETAIN_UNCOMMITTED=1`) also manages
+Kamal's full SHA followed by `_uncommitted_` and 16 lowercase hex digits.
+Each store keeps its newest N builds and its newest N committed builds.
+Other named tags stay protected. Both options are opt-in. BuildKit cache
+and tags in other repositories are outside the scope of this command.
+
 ## Run after each deployment
 
 Add this block to your executable `.kamal/hooks/post-deploy` shell script.
@@ -104,6 +126,25 @@ and user account so the gem can read its recovery state.
 ```sh
 bundle install
 bundle exec ruby -Ilib test/retention_test.rb
+```
+
+To try a committed revision on one build machine before releasing the gem,
+install its library in a private directory. The project's bundle still
+supplies Kamal, the executable and all dependencies.
+
+```sh
+dest="$HOME/.local/share/kamal-image-retention"
+mkdir -p "$dest"
+git archive HEAD lib | tar -x -C "$dest"
+```
+
+From the application's deployment directory, preview with the same load path
+and environment as the hook. Without the local library Ruby loads the bundled
+version. Versions before 0.2.0 ignore the two environment variables.
+
+```sh
+KAMAL_RETAIN_LOCAL=2 KAMAL_RETAIN_UNCOMMITTED=1 \
+  bundle exec ruby -I"$HOME/.local/share/kamal-image-retention/lib" -S kamal-retain-images
 ```
 
 ## Changelog

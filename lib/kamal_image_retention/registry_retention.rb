@@ -5,7 +5,11 @@ module KamalImageRetention
     ROOT = "/var/lib/registry/docker/registry/v2/repositories"
     DIGEST = /\Asha256:[0-9a-f]{64}\z/
 
-    def initialize(host, repository, port, state, container: "kamal-docker-registry")
+    attr_reader :copies
+
+    def initialize(host, repository, port, state, container: "kamal-docker-registry", include_uncommitted: false)
+      @include_uncommitted = include_uncommitted
+      @copies = {}
       @host, @repo, @port, @state, @container = host, repository, port, state, container
       @helper = "#{container}-retention"
       @marker = state.join("restore-registry")
@@ -69,11 +73,19 @@ module KamalImageRetention
         end
       end
       pins = manifests.keys.select { |id| used.include?(id) || used.include?(manifests[id].dig("config", "digest")) }.to_set
-      keep = Releases.protected_tags(tags, count, used, reference, &created)
+      keep = Releases.protected_tags(tags, count, used, reference, include_uncommitted: @include_uncommitted, &created)
       tags.each_value { |id| keep << id if graph([ id ], children).intersect?(pins) }
       candidates = graph((tags.values.to_set - keep) | (pending & revisions), children)
       live = graph((revisions - candidates) | keep | pins, children)
       obsolete = (candidates - live).sort_by { |id| -graph([ id ], children).size }
+      # Only runnable children qualify, not subjects or attestations.
+      platforms = manifests.transform_values do |m|
+        m.fetch("manifests", []).filter_map { |c| c.fetch("digest") unless c.dig("platform", "architecture") == "unknown" }
+      end
+      @copies = tags.select { |_, id| keep.include?(id) }.transform_values do |id|
+        ids = graph([ id ], platforms)
+        ids | ids.filter_map { |digest| manifests.fetch(digest).dig("config", "digest") }
+      end
       blobs = obsolete.to_set
       obsolete.each do |id|
         m = manifests.fetch(id)
@@ -172,7 +184,10 @@ module KamalImageRetention
         @host.docker("start", helper)
         port = Integer(@host.docker("port", helper, "5000/tcp").rpartition(":").last)
         @host.check_deploy_lock(directory)
-        return summary.merge(deferred: "registry changed during scan") if uploads?(helper) || metadata(helper) != initial
+        if uploads?(helper) || metadata(helper) != initial
+          @copies.clear
+          return summary.merge(deferred: "registry changed during scan")
+        end
         candidates.merge(pending.fetch("blobs"))
         write_state(@journal, revisions: obsolete, blobs: candidates.to_a)
         with_api(port) do |api|
